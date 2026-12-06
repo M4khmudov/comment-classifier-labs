@@ -23,3 +23,54 @@ npm.cmd run dev
 Откройте `http://localhost:5173`. На этом этапе страницы используют примеры из `frontend/src/demo.ts`.
 
 Скриншоты: [проверка](docs/screenshots/classify.png), [история](docs/screenshots/history.png), [вход](docs/screenshots/login.png).
+
+## Лабораторная № 2. API и база данных
+
+FastAPI принимает запросы, Pydantic проверяет поля, SQLAlchemy сохраняет данные в PostgreSQL. В `backend/app` файл `api.py` содержит маршруты, `models.py` описывает таблицы, `schemas.py` задаёт формат данных, а `crud.py` отвечает за операции с записями. Подключение настраивается в `config.py` и `database.py`.
+
+### Таблицы
+
+| Таблица | Поля |
+| --- | --- |
+| `users` | `id` — первичный ключ, `username` — уникальное имя |
+| `reviews` | `id` — первичный ключ, `user_id` — ссылка на `users.id`, `text` — текст отзыва, `sentiment` — результат |
+
+У одного пользователя может быть несколько отзывов. При удалении пользователя PostgreSQL удаляет и его отзывы.
+
+В `classifier.py` два списка русских слов. При создании и изменении отзыва программа считает, сколько раз встретились слова из каждого списка. Если отрицательных больше, результат `negative`. В остальных случаях результат `positive`. Отрицания и контекст в этой простой схеме не учитываются.
+
+### Запуск backend
+
+Нужны Python 3.12 и запущенный PostgreSQL. В Query Tool программы pgAdmin откройте базу `postgres` и выполните:
+
+```sql
+CREATE DATABASE comment_classifier;
+```
+
+Из папки проекта выполните:
+
+```powershell
+cd backend
+python -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+Copy-Item .env.example .env
+```
+
+Откройте `backend/.env`, подставьте имя и пароль своего пользователя PostgreSQL в `DATABASE_URL`. Если пароль содержит символы вроде `@` или `#`, запишите их в URL-кодировке. Затем из папки `backend` запустите:
+
+```powershell
+.\.venv\Scripts\python.exe -m uvicorn app.main:app --reload
+```
+
+При запуске API создаст таблицы. Для работы с запросами откройте Swagger UI по адресу `http://127.0.0.1:8000/docs`.
+
+### Проверка через Swagger UI
+
+1. Создайте пользователя через `POST /users` с телом `{"username": "student"}`. Возьмите `id` из ответа.
+2. Отправьте `POST /reviews` с телом `{"user_id": 1, "text": "Хорошо, спасибо!"}`, подставив полученный `id`. Ответ содержит `sentiment: positive`.
+3. Прочитайте запись через `GET /reviews/{review_id}`. Через `PUT /reviews/{review_id}` замените текст на `Плохо, медленно.` и получите `negative`.
+4. Удалите отзыв через `DELETE /reviews/{review_id}` или удалите пользователя через `DELETE /users/{user_id}`, чтобы проверить удаление его отзывов.
+
+Для `/users` и `/reviews` доступны список, создание и операции по `id`. API отвечает `201` при создании, `204` при удалении, `404` при отсутствии записи, `409` при занятом имени и `422` при неверных данных.
+
+Интерфейс и API запускаются отдельно. Вход относится к лабораторной № 4, подключение интерфейса к API — к № 5.
